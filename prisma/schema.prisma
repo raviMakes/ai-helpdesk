@@ -1,0 +1,126 @@
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  AGENT
+  CUSTOMER
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ConversationStatus {
+  BOT
+  ESCALATED
+  RESOLVED
+}
+
+enum SenderType {
+  USER
+  AI
+  SYSTEM
+}
+
+model Organization {
+  id            String         @id @default(uuid())
+  name          String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  users         User[]
+  articles      Article[]
+  tickets       Ticket[]
+  conversations Conversation[]
+}
+
+model User {
+  id              String         @id @default(uuid())
+  email           String         @unique
+  password        String
+  name            String
+  role            Role           @default(CUSTOMER)
+  organizationId  String
+  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignedTickets Ticket[]       @relation("AgentTickets")
+  createdTickets  Ticket[]       @relation("CustomerTickets")
+  messages        Message[]
+  auditLogs       AuditLog[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+model Article {
+  id             String       @id @default(uuid())
+  title          String
+  content        String
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  embedding      String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model Ticket {
+  id             String         @id @default(uuid())
+  subject        String
+  description    String
+  status         TicketStatus   @default(OPEN)
+  priority       TicketPriority @default(MEDIUM)
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customerId     String
+  customer       User           @relation("CustomerTickets", fields: [customerId], references: [id], onDelete: Cascade)
+  agentId        String?
+  agent          User?          @relation("AgentTickets", fields: [agentId], references: [id], onDelete: SetNull)
+  messages       Message[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model Conversation {
+  id                String             @id @default(uuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customerId        String?
+  customerSessionId String             // For identifying guest chat sessions
+  status            ConversationStatus @default(BOT)
+  messages          Message[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+model Message {
+  id             String        @id @default(uuid())
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  ticketId       String?
+  ticket         Ticket?       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderId       String?
+  sender         User?         @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  senderType     SenderType
+  content        String
+  createdAt      DateTime      @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  details   String   // JSON string
+  createdAt DateTime @default(now())
+}

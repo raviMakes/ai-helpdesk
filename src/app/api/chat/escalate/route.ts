@@ -37,7 +37,6 @@ export async function POST(req: NextRequest) {
 
     // Extract issue from history
     const userMessages = conversation.messages.filter(m => m.senderType === SenderType.USER);
-    const lastUserMessage = userMessages[0]?.content || "No user message content available";
     const ticketDescription = `Escalated from Live AI Chat.\n\nRecent User Queries:\n${userMessages.reverse().map(m => `- ${m.content}`).join("\n")}`;
 
     // Get or Create escalation user if session is guest (anonymous)

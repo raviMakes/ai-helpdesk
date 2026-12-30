@@ -3,7 +3,7 @@ import { z } from "zod";
 import prisma from "@/lib/db";
 import { getUserFromRequest } from "@/lib/auth";
 import { logAction } from "@/lib/audit";
-import { Role, TicketStatus, TicketPriority } from "@prisma/client";
+import { Prisma, Role, TicketStatus, TicketPriority } from "@prisma/client";
 
 const ticketUpdateSchema = z.object({
   status: z.nativeEnum(TicketStatus).optional(),
@@ -96,7 +96,7 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
       }
     }
 
-    const updateData: any = {};
+    const updateData: Prisma.TicketUncheckedUpdateInput = {};
     if (validatedData.status !== undefined) updateData.status = validatedData.status;
     if (validatedData.priority !== undefined) updateData.priority = validatedData.priority;
     if (validatedData.agentId !== undefined) updateData.agentId = validatedData.agentId;

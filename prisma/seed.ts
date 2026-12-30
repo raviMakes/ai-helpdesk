@@ -1,4 +1,4 @@
-import { PrismaClient, Role, TicketStatus, TicketPriority } from "@prisma/client";
+import { Role, TicketStatus, TicketPriority } from "@prisma/client";
 import prisma from "../src/lib/db";
 import bcrypt from "bcryptjs";
 

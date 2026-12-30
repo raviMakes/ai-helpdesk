@@ -26,8 +26,8 @@ export async function GET(req: NextRequest) {
         organizationId: payload.organizationId,
         OR: search
           ? [
-              { title: { contains: search, mode: "insensitive" } },
-              { content: { contains: search, mode: "insensitive" } },
+              { title: { contains: search } },
+              { content: { contains: search } },
             ]
           : undefined,
       },

@@ -6,7 +6,7 @@ import prisma from "./db";
 export async function logAction(
   userId: string | null,
   action: string,
-  details: Record<string, any>
+  details: Record<string, unknown>
 ): Promise<void> {
   try {
     await prisma.auditLog.create({

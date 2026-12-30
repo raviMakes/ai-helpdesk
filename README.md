@@ -105,10 +105,10 @@ This codebase features a **dual-driver model** in `src/lib/db.ts` that dynamical
      ```
   3. Run setup commands:
      ```bash
-     npm.cmd install
-     npx.cmd prisma generate
-     npx.cmd prisma db push
-     npx.cmd prisma db seed
+     npm install
+     npx prisma generate
+     npx prisma db push
+     npx prisma db seed
      ```
 
 ### Option B: Using PostgreSQL + pgvector (Production-Grade Setup)
@@ -135,63 +135,73 @@ This codebase features a **dual-driver model** in `src/lib/db.ts` that dynamical
   3. Ensure pgvector is enabled on your PostgreSQL database (e.g. `CREATE EXTENSION IF NOT EXISTS vector;`).
   4. Run setup commands:
      ```bash
-     npm.cmd install
-     npx.cmd prisma generate
-     npx.cmd prisma db push
-     npx.cmd prisma db seed
+     npm install
+     npx prisma generate
+     npx prisma db push
+     npx prisma db seed
      ```
 
 ---
 
 ## ⚙️ Setup & Installation
 
-### Option 1: Running with Docker (Recommended for PostgreSQL Setup)
+### Option 1: Running with Docker (PostgreSQL + pgvector)
 
 1. Make sure you have **Docker** and **Docker Compose** installed.
-2. Duplicate `.env.example` as `.env` and fill in your keys:
+2. Update `prisma/schema.prisma` for PostgreSQL + `pgvector` as shown in **Option B** above (`provider = "postgresql"` and `embedding Unsupported("vector(1536)")?`).
+3. Duplicate `.env.example` as `.env` and fill in your `OPENAI_API_KEY` (or `"mock"`) and `JWT_SECRET`:
    ```bash
    cp .env.example .env
    ```
-3. Run the following command:
+4. Run the following command:
    ```bash
    docker-compose up --build
    ```
-4. Access the web app at [http://localhost:3000](http://localhost:3000).
+5. Push the schema and seed the PostgreSQL database (in another terminal):
+   ```bash
+   npx prisma db push
+   npx prisma db seed
+   ```
+6. Access the web app at [http://localhost:3000](http://localhost:3000).
 
-### Option 2: Running Locally
+### Option 2: Running Locally (Zero-Config SQLite)
 
-#### 1. Setup database
-* By default, the database is configured to use **SQLite** (see SQLite instructions above). If you are using PostgreSQL, ensure you have a running instance and have loaded the vector extension.
-
-#### 2. Install dependencies
+#### 1. Clone & install dependencies
 ```bash
-npm.cmd install
+git clone <your-repo-url>
+cd ai-helpdesk
+npm install
 ```
 
-#### 3. Set environment variables
-Ensure `.env` contains correct connection strings (this example shows SQLite configuration):
+#### 2. Set environment variables
+Copy `.env.example` to `.env`:
+```bash
+cp .env.example .env
+```
+By default, `.env.example` is pre-configured for **SQLite** and **Offline AI Mode** (`OPENAI_API_KEY="mock"`). Replace `OPENAI_API_KEY` with a real OpenAI key if you want live GPT-4o-mini + embedding calls, and `REDIS_URL` is optional (falls back to in-memory storage if Redis is not running):
 ```ini
 DATABASE_URL="file:./dev.db"
 REDIS_URL="redis://localhost:6379"
-OPENAI_API_KEY="sk-..."
+OPENAI_API_KEY="mock"
 JWT_SECRET="secure-session-key"
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
 ```
 
-#### 4. Run database migrations & Seed
+#### 3. Run database setup & seed
 ```bash
 # Generate the Prisma client types
-npx.cmd prisma generate
+npx prisma generate
 
 # Push schema changes to database
-npx.cmd prisma db push
+npx prisma db push
 
 # Seed data (Creates Acme Support Org, Admin, Agent, Customer, Articles, and Tickets)
-npx.cmd prisma db seed
+npx prisma db seed
 ```
 
-#### 5. Start development server
+#### 4. Start development server
 ```bash
-npm.cmd run dev
+npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
@@ -199,7 +209,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## 🧪 Simulation Console
 
-The home page includes a **Helpdesk Simulator Console** at the top of the screen. This allows you to instantly switch identities to test the full customer/agent/admin workspace experience:
+The home page includes a **Helpdesk Simulator Console** at the top of the screen. This allows you to instantly switch identities to test the full customer/agent/admin workspace experience (all seeded accounts use password `password123`):
 
 1. **Guest**: Type questions to test the AI support bot. If you ask something covered in the seeded articles (e.g. *What is your return policy?*), the AI will fetch the document using vector similarity and respond based on it. Click **Escalate to Agent** to place the conversation in the human queue.
 2. **Charlie (Customer)**: Logs in as `customer@acme.com`. View your active tickets, submit new tickets, and interact with the AI assistant.

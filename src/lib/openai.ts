@@ -41,6 +41,13 @@ interface SearchResult {
   score: number;
 }
 
+interface RawArticleRow {
+  id: string;
+  title: string;
+  content: string;
+  similarity: number | string | null;
+}
+
 /**
  * Perform RAG vector search or text fallback in PostgreSQL
  */
@@ -90,7 +97,7 @@ export async function ragSearch(
     const embeddingString = `[${embedding.join(",")}]`;
 
     // Query pgvector using raw SQL. Cosine distance is used (<=>)
-    const results = await prisma.$queryRawUnsafe<any[]>(
+    const results = await prisma.$queryRawUnsafe<RawArticleRow[]>(
       `SELECT id, title, content, 
               (1 - (embedding <=> $1::vector)) as similarity
        FROM "Article" 
@@ -116,8 +123,8 @@ export async function ragSearch(
       where: {
         organizationId,
         OR: [
-          { title: { contains: queryText, mode: "insensitive" } },
-          { content: { contains: queryText, mode: "insensitive" } },
+          { title: { contains: queryText } },
+          { content: { contains: queryText } },
         ],
       },
       take: limit,

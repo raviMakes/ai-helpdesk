@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/db";
 import { getUserFromRequest } from "@/lib/auth";
-import { ConversationStatus, Role } from "@prisma/client";
+import { ConversationStatus, Prisma, Role } from "@prisma/client";
 
 const chatInitSchema = z.object({
   orgId: z.string().uuid("Organization ID is required"),
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const sessionId = searchParams.get("sessionId");
 
-    let whereClause: any = {};
+    const whereClause: Prisma.ConversationWhereInput = {};
 
     if (payload) {
       whereClause.organizationId = payload.organizationId;

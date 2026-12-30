@@ -10,20 +10,15 @@ import {
   Ticket, 
   FileText, 
   Activity, 
-  LogOut, 
   Send, 
   Plus, 
   Search, 
-  CheckCircle, 
   Clock, 
-  AlertTriangle, 
   TrendingUp, 
   Layers, 
   UserCheck, 
   RefreshCw, 
   Trash2,
-  Lock,
-  ChevronRight,
   BookOpen
 } from "lucide-react";
 import "./page.css";
@@ -77,7 +72,7 @@ interface ArticleModel {
 interface AuditLogModel {
   id: string;
   action: string;
-  details: Record<string, any>;
+  details: Record<string, unknown>;
   createdAt: string;
   user?: { name: string; email: string; role: string } | null;
 }
@@ -105,7 +100,6 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   // Chat States
-  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeChat, setActiveChat] = useState<Conversation | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState<string>("");
@@ -140,52 +134,74 @@ export default function Home() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const ticketEndRef = useRef<HTMLDivElement>(null);
 
-  // --- INITIALIZATION ---
-  useEffect(() => {
-    // Generate a guest session ID on mount
-    let id = localStorage.getItem("helpdesk_session_id");
-    if (!id) {
-      id = "session_" + Math.random().toString(36).substring(2, 15);
-      localStorage.setItem("helpdesk_session_id", id);
-    }
-    setSessionId(id);
-    
-    // Default organization ID (will fetch/create dynamically or during login)
-    // We will bootstrap by doing a check or registering guest
-    bootstrapGuest(id);
-  }, []);
-
-  // Scroll to bottom of chat/tickets when messages update
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [chatMessages, isGenerating]);
-
-  useEffect(() => {
-    ticketEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [ticketMessages]);
-
-  // Load correct tabs and details when role switches
-  useEffect(() => {
-    if (role === "GUEST") {
-      setActiveTab("CHAT");
-    } else if (role === "CUSTOMER") {
-      setActiveTab("CHAT");
-      loadCustomerData();
-    } else if (role === "AGENT") {
-      setActiveTab("TICKETS");
-      loadAgentData();
-    } else if (role === "ADMIN") {
-      setActiveTab("ANALYTICS");
-      loadAdminData();
-    }
-  }, [role]);
-
   // --- DATA FETCHERS ---
+  const initChat = async (organizationId: string, currentSessId: string) => {
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orgId: organizationId, sessionId: currentSessId }),
+      });
+      const data = await res.json();
+      if (res.status === 200 && data.conversation) {
+        setActiveChat(data.conversation);
+        setChatMessages(data.conversation.messages || []);
+      }
+    } catch (error) {
+      console.error("Error initializing chat:", error);
+    }
+  };
+
+  const loadTickets = async (statusFilter = ticketFilterStatus) => {
+    try {
+      let url = "/api/tickets";
+      if (statusFilter) {
+        url += `?status=${statusFilter}`;
+      }
+      const res = await fetch(url);
+      const data = await res.json();
+      if (res.status === 200) {
+        setTickets(data.tickets || []);
+      }
+    } catch (err) {
+      console.error("Error loading tickets:", err);
+    }
+  };
+
+  const loadArticles = async () => {
+    try {
+      let url = "/api/articles";
+      if (articleSearch) {
+        url += `?search=${encodeURIComponent(articleSearch)}`;
+      }
+      const res = await fetch(url);
+      const data = await res.json();
+      if (res.status === 200) {
+        setArticles(data.articles || []);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const loadAnalytics = async () => {
+    setAnalyticsLoading(true);
+    try {
+      const res = await fetch("/api/analytics");
+      const data = await res.json();
+      if (res.status === 200) {
+        setAnalytics(data);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
   const bootstrapGuest = async (sessId: string) => {
     setIsLoading(true);
     try {
-      // First register/login guest to seed databases if they are empty
-      // Let's create an organization first by creating default customer
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -196,11 +212,10 @@ export default function Home() {
           orgName: "Acme Support Corporation",
         }),
       });
-      const data = await res.json();
+      await res.json();
       
       let organizationId = "";
       if (res.status === 200 || res.status === 400) {
-        // If 400 user exists, let's login to retrieve the organization ID
         const logRes = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -214,8 +229,7 @@ export default function Home() {
 
       if (organizationId) {
         setOrgId(organizationId);
-        // Load bot chat for guest
-        initChat(organizationId, sessId);
+        await initChat(organizationId, sessId);
       }
     } catch (e) {
       console.error("Bootstrapping guest failed:", e);
@@ -224,23 +238,35 @@ export default function Home() {
     }
   };
 
-  const loadCustomerData = async () => {
-    loadTickets();
-    if (orgId && sessionId) {
-      initChat(orgId, sessionId);
-    }
-  };
+  // --- INITIALIZATION ---
+  useEffect(() => {
+    let cancelled = false;
+    const init = async () => {
+      let id = localStorage.getItem("helpdesk_session_id");
+      if (!id) {
+        id = "session_" + crypto.randomUUID().slice(0, 12);
+        localStorage.setItem("helpdesk_session_id", id);
+      }
+      if (!cancelled) {
+        setSessionId(id);
+        await bootstrapGuest(id);
+      }
+    };
+    void init();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const loadAgentData = async () => {
-    loadTickets();
-    loadArticles();
-  };
+  // Scroll to bottom of chat/tickets when messages update
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatMessages, isGenerating]);
 
-  const loadAdminData = async () => {
-    loadTickets();
-    loadArticles();
-    loadAnalytics();
-  };
+  useEffect(() => {
+    ticketEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [ticketMessages]);
 
   // --- API HANDLERS ---
   
@@ -253,8 +279,9 @@ export default function Home() {
         await fetch("/api/auth/me", { method: "DELETE" });
         setCurrentUser(null);
         setRole("GUEST");
+        setActiveTab("CHAT");
         if (orgId && sessionId) {
-          initChat(orgId, sessionId);
+          void initChat(orgId, sessionId);
         }
       } else {
         const emailMap = {
@@ -289,6 +316,22 @@ export default function Home() {
           setCurrentUser(data.user);
           setOrgId(data.user.organizationId);
           setRole(targetRole);
+          if (targetRole === "CUSTOMER") {
+            setActiveTab("CHAT");
+            void loadTickets();
+            if (sessionId) {
+              void initChat(data.user.organizationId, sessionId);
+            }
+          } else if (targetRole === "AGENT") {
+            setActiveTab("TICKETS");
+            void loadTickets();
+            void loadArticles();
+          } else if (targetRole === "ADMIN") {
+            setActiveTab("ANALYTICS");
+            void loadTickets();
+            void loadArticles();
+            void loadAnalytics();
+          }
         } else {
           alert(`Error switching: ${data.error}`);
         }
@@ -298,24 +341,6 @@ export default function Home() {
       alert("Error switching personas");
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  // Chat Initialization
-  const initChat = async (organizationId: string, currentSessId: string) => {
-    try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orgId: organizationId, sessionId: currentSessId }),
-      });
-      const data = await res.json();
-      if (res.status === 200 && data.conversation) {
-        setActiveChat(data.conversation);
-        setChatMessages(data.conversation.messages || []);
-      }
-    } catch (error) {
-      console.error("Error initializing chat:", error);
     }
   };
 
@@ -329,7 +354,7 @@ export default function Home() {
     
     // Add user message optimistically
     const optimisticUserMsg: ChatMessage = {
-      id: Math.random().toString(),
+      id: crypto.randomUUID(),
       content: text,
       senderType: "USER",
       createdAt: new Date().toISOString(),
@@ -351,7 +376,7 @@ export default function Home() {
         } else if (data.status === "escalated") {
           // If conversation is escalated, render the auto-receipt
           const systemMsg: ChatMessage = {
-            id: Math.random().toString(),
+            id: crypto.randomUUID(),
             content: "System: Message received. Our support team has been updated.",
             senderType: "SYSTEM",
             createdAt: new Date().toISOString(),
@@ -396,23 +421,6 @@ export default function Home() {
       alert("Error escalating chat");
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  // Load Ticket List
-  const loadTickets = async () => {
-    try {
-      let url = "/api/tickets";
-      if (ticketFilterStatus) {
-        url += `?status=${ticketFilterStatus}`;
-      }
-      const res = await fetch(url);
-      const data = await res.json();
-      if (res.status === 200) {
-        setTickets(data.tickets || []);
-      }
-    } catch (err) {
-      console.error("Error loading tickets:", err);
     }
   };
 
@@ -476,7 +484,7 @@ export default function Home() {
 
     // Optimistic insert
     const optimisticMsg: ChatMessage = {
-      id: Math.random().toString(),
+      id: crypto.randomUUID(),
       content: text,
       senderType: "USER",
       createdAt: new Date().toISOString(),
@@ -565,23 +573,6 @@ export default function Home() {
     }
   };
 
-  // Load Knowledge Base Articles
-  const loadArticles = async () => {
-    try {
-      let url = "/api/articles";
-      if (articleSearch) {
-        url += `?search=${encodeURIComponent(articleSearch)}`;
-      }
-      const res = await fetch(url);
-      const data = await res.json();
-      if (res.status === 200) {
-        setArticles(data.articles || []);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   // Create Knowledge Base Article (generates pgvector embeddings)
   const handleCreateArticle = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -629,28 +620,12 @@ export default function Home() {
     }
   };
 
-  // Load Analytics Data & Audit Logs
-  const loadAnalytics = async () => {
-    setAnalyticsLoading(true);
-    try {
-      const res = await fetch("/api/analytics");
-      const data = await res.json();
-      if (res.status === 200) {
-        setAnalytics(data);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setAnalyticsLoading(false);
-    }
-  };
-
   // --- RENDER HELPERS ---
   const formatTime = (isoString: string) => {
     try {
       const d = new Date(isoString);
       return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch (e) {
+    } catch {
       return "";
     }
   };
@@ -659,7 +634,7 @@ export default function Home() {
     try {
       const d = new Date(isoString);
       return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-    } catch (e) {
+    } catch {
       return "";
     }
   };
@@ -848,7 +823,7 @@ export default function Home() {
 
               <div className="chat-messages">
                 <div className="chat-bubble ai">
-                  Hello! I'm your AI customer support assistant. How can I help you today? You can ask questions about our returns policy, setup details, or password resets.
+                  Hello! I&apos;m your AI customer support assistant. How can I help you today? You can ask questions about our returns policy, setup details, or password resets.
                 </div>
 
                 {chatMessages.map((msg) => (
@@ -912,7 +887,7 @@ export default function Home() {
                         <Plus size={14} /> New Ticket
                       </button>
                     )}
-                    <button className="btn btn-secondary" onClick={loadTickets} style={{ padding: "0.4rem", borderRadius: "6px" }}>
+                    <button className="btn btn-secondary" onClick={() => loadTickets()} style={{ padding: "0.4rem", borderRadius: "6px" }}>
                       <RefreshCw size={14} />
                     </button>
                   </div>
@@ -921,7 +896,7 @@ export default function Home() {
                 <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
                   <select 
                     value={ticketFilterStatus} 
-                    onChange={(e) => { setTicketFilterStatus(e.target.value); setTimeout(loadTickets, 50); }}
+                    onChange={(e) => { setTicketFilterStatus(e.target.value); void loadTickets(e.target.value); }}
                     className="form-select"
                     style={{ flex: 1, padding: "0.4rem 0.8rem", fontSize: "0.8rem" }}
                   >
@@ -1142,7 +1117,7 @@ export default function Home() {
                   <label>Priority</label>
                   <select 
                     value={newTicketPriority}
-                    onChange={(e) => setNewTicketPriority(e.target.value as any)}
+                    onChange={(e) => setNewTicketPriority(e.target.value as "LOW" | "MEDIUM" | "HIGH")}
                     className="form-select"
                   >
                     <option value="LOW">Low - General Question</option>
@@ -1197,7 +1172,7 @@ export default function Home() {
                 <FileText size={48} style={{ opacity: 0.2 }} />
                 <h3>No Documentation Found</h3>
                 <p style={{ maxWidth: "320px", fontSize: "0.85rem" }}>
-                  Create tutorials and documentation to power your AI chatbot's vector-based RAG search responses.
+                  Create tutorials and documentation to power your AI chatbot&apos;s vector-based RAG search responses.
                 </p>
               </div>
             ) : (

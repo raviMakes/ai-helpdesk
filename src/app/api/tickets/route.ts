@@ -3,7 +3,7 @@ import { z } from "zod";
 import prisma from "@/lib/db";
 import { getUserFromRequest } from "@/lib/auth";
 import { logAction } from "@/lib/audit";
-import { Role, TicketStatus, TicketPriority } from "@prisma/client";
+import { Prisma, Role, TicketStatus, TicketPriority } from "@prisma/client";
 
 const ticketCreateSchema = z.object({
   subject: z.string().min(3, "Subject must be at least 3 characters"),
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     const priority = searchParams.get("priority") as TicketPriority | null;
 
     // Filter tickets depending on user role
-    const whereClause: any = {
+    const whereClause: Prisma.TicketWhereInput = {
       organizationId: payload.organizationId,
     };
 
